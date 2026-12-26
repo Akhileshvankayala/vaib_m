@@ -18,11 +18,12 @@
     "jsx": "react-jsx",
     "paths": {
       "@/*": [
-        "./*"
+        "./frontend/*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist"]
+  "include": ["frontend/src/**/*.ts", "frontend/src/**/*.tsx", "backend/src/**/*.ts"],
+  "exclude": ["dist", "backend/dist", "frontend/dist"]
 }

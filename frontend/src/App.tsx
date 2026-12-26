@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlHud } from './components/ControlHud';
+import { fetchAutoTune } from './config/api';
 import {
   CameraPresetId,
   DEFAULT_PARAMS,
   ExperimentParams,
   computeMeldePhysics,
-  findNearestResonanceMassG,
 } from './physics/meldePhysics';
 import { MeldeSceneController } from './scene/MeldeScene';
 
@@ -17,6 +17,10 @@ export default function App() {
   const [dockOpen, setDockOpen] = useState(true);
   const [activeCamera, setActiveCamera] = useState<CameraPresetId>('full');
   const [contextLost, setContextLost] = useState(false);
+
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
+  const tuneRequestIdRef = useRef(0);
 
   const physics = useMemo(() => computeMeldePhysics(params), [params]);
 
@@ -66,6 +70,7 @@ export default function App() {
   }, []);
 
   const handleUpdateParams = useCallback((patch: Partial<ExperimentParams>) => {
+    tuneRequestIdRef.current += 1;
     setParams((prev) => ({
       ...prev,
       ...patch,
@@ -74,9 +79,16 @@ export default function App() {
   }, []);
 
   const handleAutoTune = useCallback(() => {
-    setParams((prev) => {
-      const snapped = findNearestResonanceMassG(prev);
-      return { ...prev, powerOn: true, massG: snapped.massG };
+    const reqId = ++tuneRequestIdRef.current;
+    const snapshot = paramsRef.current;
+    void fetchAutoTune(snapshot).then((snapped) => {
+      if (tuneRequestIdRef.current !== reqId) return;
+      setParams((prev) => ({
+        ...prev,
+        powerOn: true,
+        massG: snapped.massG,
+        frequencyHz: DEFAULT_PARAMS.frequencyHz,
+      }));
     });
   }, []);
 

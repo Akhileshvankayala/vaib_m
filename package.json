@@ -4,17 +4,24 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "dev": "tsx server.ts",
+    "dev:frontend": "vite --port=3000 --host=0.0.0.0",
+    "dev:backend": "tsx backend/src/server.ts",
+    "build": "vite build && npm run build:backend",
+    "build:backend": "esbuild backend/src/server.ts --bundle --platform=node --format=esm --packages=external --outfile=backend/dist/server.js",
+    "start": "node backend/dist/server.js",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist backend/dist server.js",
+    "lint": "tsc --noEmit -p frontend/tsconfig.json && tsc --noEmit -p backend/tsconfig.json",
+    "test": "tsx --test frontend/src/physics/meldePhysics.test.ts backend/src/cors.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/cors": "^2.8.19",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "cors": "^2.8.6",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",

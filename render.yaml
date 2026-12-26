@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: melde-experiment-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: VERCEL_PROJECT_SLUG
+        sync: false
+      - key: ALLOW_VERCEL_PREVIEWS
+        value: "false"
