@@ -1,0 +1,6 @@
+{
+  "name": "Melde's Experiment 3D Lab",
+  "description": "Interactive 3D university physics laboratory simulation of Melde's Experiment with real-time standing waves, electrically maintained tuning fork, pulley weights, and floating meter scale.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
