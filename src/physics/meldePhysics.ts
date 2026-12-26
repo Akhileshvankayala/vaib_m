@@ -56,13 +56,15 @@ export interface ExperimentParams {
   showScale: boolean;
 }
 
+export const FIXED_FORK_FREQUENCY_HZ = 60;
+
 export const DEFAULT_PARAMS: ExperimentParams = {
   powerOn: true,
   mode: 'transverse',
   voltage: 6,
   lengthM: 1.0,
   massG: 65,
-  frequencyHz: 60,
+  frequencyHz: FIXED_FORK_FREQUENCY_HZ,
   materialId: 'cotton',
   showScale: true,
 };

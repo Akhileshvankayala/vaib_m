@@ -23,8 +23,8 @@ export const FLOOR_Y = -3.1;
 
 export const PULLEY_X = 4.38;
 export const PULLEY_GROOVE_R = 0.22;
-export const PULLEY_CENTER_Y = 0.68;
-export const THREAD_Y = PULLEY_CENTER_Y + PULLEY_GROOVE_R; // 0.90
+export const PULLEY_CENTER_Y = 1.06;
+export const THREAD_Y = PULLEY_CENTER_Y + PULLEY_GROOVE_R; // 1.28
 export const VERTICAL_THREAD_X = PULLEY_X + PULLEY_GROOVE_R; // 4.60
 
 export const SCALE_MAX_CM = 150;
@@ -604,6 +604,7 @@ export interface TuningForkHandle {
   turntable: THREE.Group;
   posTerminal: THREE.Object3D;
   negTerminal: THREE.Object3D;
+  setModeBlend: (blend: number) => void;
   updateVibration: (
     timeSec: number,
     phase: number,
@@ -614,8 +615,11 @@ export interface TuningForkHandle {
 }
 
 /**
- * Heavy cast-iron electrically maintained tuning fork mounted on a rotating base
- * so the thread attachment hook at local (0, THREAD_Y, 0) stays locked during 90° mode flips.
+ * Heavy cast-iron electrically maintained tuning fork (fixed 60 Hz).
+ * - Transverse mode (blend = 0): Stands VERTICALLY upright (stem down, prongs straight UP)
+ *   with the brass thread hook locked at local (0, THREAD_Y, 0) and prongs oscillating perpendicular to the thread.
+ * - Longitudinal mode (blend = 1): Smoothly pivots 90° to horizontal (prongs pointing along +X)
+ *   supported by a telescopic rear pedestal column while keeping the hook locked at (0, THREAD_Y, 0).
  */
 export function createTuningForkAssembly(
   mats: SharedMaterials,
@@ -626,17 +630,17 @@ export function createTuningForkAssembly(
   group.add(turntable);
 
   // Soft contact shadow directly under base
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), mats.contactShadow);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.92, 24), mats.contactShadow);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, 0.015, -0.68);
+  shadow.position.set(-0.08, 0.015, -0.14);
   turntable.add(shadow);
 
-  // Heavy beveled cast-iron baseplate (sits flush on Y=0 via 4 rubber leveling feet)
+  // Heavy beveled cast-iron baseplate sitting flush on Y=0 via 4 brass leveling feet
   const baseShape = new THREE.Shape();
-  const bx0 = -0.46;
-  const bx1 = 0.46;
-  const bz0 = -1.48;
-  const bz1 = 0.14;
+  const bx0 = -0.58;
+  const bx1 = 0.44;
+  const bz0 = -0.60;
+  const bz1 = 0.34;
   const cr = 0.08;
   baseShape.moveTo(bx0 + cr, bz0);
   baseShape.lineTo(bx1 - cr, bz0);
@@ -655,10 +659,9 @@ export function createTuningForkAssembly(
     bevelSize: 0.028,
     bevelSegments: 2,
   });
-  // Extrude builds in XY extending along +Z; rotate +90deg around X so it lies flat on Y
   baseGeo.rotateX(Math.PI / 2);
   const baseMesh = new THREE.Mesh(baseGeo, mats.castIron);
-  baseMesh.position.y = 0.14 + 0.028 + 0.035; // leave 0.035 for rubber feet underneath
+  baseMesh.position.y = 0.14 + 0.028 + 0.035;
   baseMesh.castShadow = enableShadows;
   baseMesh.receiveShadow = enableShadows;
   turntable.add(baseMesh);
@@ -666,151 +669,197 @@ export function createTuningForkAssembly(
   // 4 brass leveling screw feet
   const screwGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.06, 12);
   for (const fx of [bx0 + 0.14, bx1 - 0.14]) {
-    for (const fz of [bz0 + 0.16, bz1 - 0.16]) {
+    for (const fz of [bz0 + 0.14, bz1 - 0.14]) {
       const foot = new THREE.Mesh(screwGeo, mats.brass);
       foot.position.set(fx, 0.03, fz);
       turntable.add(foot);
-      const topKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.055, 12), mats.brass);
-      topKnob.position.set(fx, 0.23, fz);
+      const topKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.052, 12), mats.brass);
+      topKnob.position.set(fx, 0.228, fz);
       turntable.add(topKnob);
     }
   }
 
-  // Stem pedestal rising up to tuning fork U-bend stem at Y = THREAD_Y - 0.17 = 0.73, Z = -1.14
-  const forkCenterY = THREAD_Y - 0.17; // 0.73
-  const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.16, forkCenterY - 0.19, 18),
+  // Engraved brass natural-frequency nameplate on the front edge of the cast-iron base
+  const plateCanvas = document.createElement('canvas');
+  plateCanvas.width = 256;
+  plateCanvas.height = 64;
+  const pCtx = plateCanvas.getContext('2d')!;
+  pCtx.fillStyle = '#c89b44';
+  pCtx.fillRect(0, 0, 256, 64);
+  pCtx.strokeStyle = '#3d2a0c';
+  pCtx.lineWidth = 5;
+  pCtx.strokeRect(4, 4, 248, 56);
+  pCtx.fillStyle = '#1a1205';
+  pCtx.font = 'bold 34px "IBM Plex Mono", monospace';
+  pCtx.textAlign = 'center';
+  pCtx.fillText('FORK 60 Hz', 128, 44);
+  const plateTex = new THREE.CanvasTexture(plateCanvas);
+  plateTex.colorSpace = THREE.SRGBColorSpace;
+  const plateMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.115),
+    new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.32, metalness: 0.7 }),
+  );
+  plateMesh.position.set(-0.04, 0.115, bz1 + 0.032);
+  turntable.add(plateMesh);
+
+  // Fixed vertical base socket directly beneath the upright fork stem at (0, 0.20, -0.17)
+  const verticalSocket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.145, 0.16, 18),
     mats.castIron,
   );
-  pedestal.position.set(0, 0.19 + (forkCenterY - 0.19) / 2, -1.18);
-  pedestal.castShadow = enableShadows;
-  turntable.add(pedestal);
+  verticalSocket.position.set(0, 0.24, -0.17);
+  verticalSocket.castShadow = enableShadows;
+  turntable.add(verticalSocket);
 
-  const stemClamp = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.22, 0.26),
-    mats.brass,
+  // Retractable vertical support stand for Longitudinal horizontal mode (centered directly under brass stem clamp at X=-1.02)
+  const horizStand = new THREE.Group();
+  horizStand.position.set(-1.02, 0, -0.17);
+  const horizFoot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.22, 0.09, 18),
+    mats.castIron,
   );
-  stemClamp.position.set(0, forkCenterY, -1.16);
-  stemClamp.castShadow = enableShadows;
-  turntable.add(stemClamp);
+  horizFoot.position.y = 0.045;
+  horizFoot.castShadow = enableShadows;
+  horizStand.add(horizFoot);
+  const horizRod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.056, THREAD_Y - 0.09, 14),
+    mats.chrome,
+  );
+  horizRod.position.y = 0.09 + (THREAD_Y - 0.09) / 2;
+  horizRod.castShadow = enableShadows;
+  horizStand.add(horizRod);
+  horizStand.visible = false;
+  turntable.add(horizStand);
 
-  // Tuning Fork steel stem & curved U-shoulder
+  // ---- Articulated Fork Body Pivot (local origin at stem base of U-bend; +Y points UP along prongs) ----
+  const forkBodyPivot = new THREE.Group();
+  const forkVerticalOriginY = THREAD_Y - 0.88; // 0.40 when upright
+  forkBodyPivot.position.set(0, forkVerticalOriginY, -0.17);
+  turntable.add(forkBodyPivot);
+
+  // Cylindrical steel stem pointing downward (-Y) from U-bend
   const stemRod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.048, 0.28, 14),
+    new THREE.CylinderGeometry(0.05, 0.05, 0.26, 14),
     mats.brushedSteel,
   );
-  stemRod.rotation.x = Math.PI / 2;
-  stemRod.position.set(0, forkCenterY, -1.02);
-  turntable.add(stemRod);
+  stemRod.position.set(0, -0.11, 0);
+  stemRod.castShadow = enableShadows;
+  forkBodyPivot.add(stemRod);
 
+  const stemClamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.22), mats.brass);
+  stemClamp.position.set(0, -0.14, 0);
+  stemClamp.castShadow = enableShadows;
+  forkBodyPivot.add(stemClamp);
+
+  // Curved steel U-shoulder connecting bottom of stem to vertical prongs at Z = ±0.17
   const uCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, THREAD_Y, -0.78),
-    new THREE.Vector3(0, THREAD_Y - 0.02, -0.94),
-    new THREE.Vector3(0, forkCenterY, -1.02),
-    new THREE.Vector3(0, THREAD_Y - 0.32, -0.94),
-    new THREE.Vector3(0, THREAD_Y - 0.34, -0.78),
+    new THREE.Vector3(0, 0.18, 0.17),
+    new THREE.Vector3(0, 0.06, 0.13),
+    new THREE.Vector3(0, 0.0, 0.0),
+    new THREE.Vector3(0, 0.06, -0.13),
+    new THREE.Vector3(0, 0.18, -0.17),
   ]);
   const uShoulder = new THREE.Mesh(
-    new THREE.TubeGeometry(uCurve, 24, 0.048, 12, false),
+    new THREE.TubeGeometry(uCurve, 26, 0.05, 12, false),
     mats.brushedSteel,
   );
   uShoulder.castShadow = enableShadows;
-  turntable.add(uShoulder);
+  forkBodyPivot.add(uShoulder);
 
-  // Upper vibrating prong (anchored near Z = -0.80, tip at Z = 0.0, Y = THREAD_Y!)
-  const upperProngPivot = new THREE.Group();
-  upperProngPivot.position.set(0, THREAD_Y, -0.80);
-  const prongGeo = new THREE.BoxGeometry(0.095, 0.072, 0.80);
-  const upperProng = new THREE.Mesh(prongGeo, mats.brushedSteel);
-  upperProng.position.set(0, 0, 0.40);
-  upperProng.castShadow = enableShadows;
-  upperProngPivot.add(upperProng);
+  // Front upright prong (local Z = +0.17, rises from Y=0.16 to Y=0.88) -> holds brass thread hook at local (0, 0.88, +0.17)
+  const prongGeo = new THREE.BoxGeometry(0.11, 0.72, 0.072);
+  const frontProngPivot = new THREE.Group();
+  frontProngPivot.position.set(0, 0.16, 0.17);
+  const frontProng = new THREE.Mesh(prongGeo, mats.brushedSteel);
+  frontProng.position.set(0, 0.36, 0);
+  frontProng.castShadow = enableShadows;
+  frontProngPivot.add(frontProng);
 
-  // Tiny brass thread-attachment eye hook centered EXACTLY at local (0, THREAD_Y, 0)
+  // Brass thread-attachment hook centered EXACTLY at local (0, 0.88, +0.17)
   const hookPin = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 10), mats.brass);
   hookPin.rotation.z = Math.PI / 2;
-  hookPin.position.set(0, 0, 0.80);
-  upperProngPivot.add(hookPin);
+  hookPin.position.set(0, 0.72, 0);
+  frontProngPivot.add(hookPin);
 
-  const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0085, 8, 18), mats.brass);
-  hookRing.position.set(0, 0, 0.80);
-  upperProngPivot.add(hookRing);
-  turntable.add(upperProngPivot);
+  const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.009, 8, 18), mats.brass);
+  hookRing.position.set(0, 0.72, 0);
+  frontProngPivot.add(hookRing);
+  forkBodyPivot.add(frontProngPivot);
 
-  // Lower vibrating prong (anchored near Z = -0.80, tip at Z = 0.0, Y = THREAD_Y - 0.34)
-  const lowerProngPivot = new THREE.Group();
-  lowerProngPivot.position.set(0, THREAD_Y - 0.34, -0.80);
-  const lowerProng = new THREE.Mesh(prongGeo, mats.brushedSteel);
-  lowerProng.position.set(0, 0, 0.40);
-  lowerProng.castShadow = enableShadows;
-  lowerProngPivot.add(lowerProng);
+  // Back upright prong (local Z = -0.17)
+  const backProngPivot = new THREE.Group();
+  backProngPivot.position.set(0, 0.16, -0.17);
+  const backProng = new THREE.Mesh(prongGeo, mats.brushedSteel);
+  backProng.position.set(0, 0.36, 0);
+  backProng.castShadow = enableShadows;
+  backProngPivot.add(backProng);
 
-  // Spring contact brass tab on lower prong for interrupter screw
-  const contactTab = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.14), mats.brass);
-  contactTab.position.set(0.075, 0, 0.56);
-  lowerProngPivot.add(contactTab);
-  turntable.add(lowerProngPivot);
+  // Brass spring contact tab on side of back prong for interrupter screw
+  const contactTab = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.018), mats.brass);
+  contactTab.position.set(0.085, 0.34, 0);
+  backProngPivot.add(contactTab);
+  forkBodyPivot.add(backProngPivot);
 
-  // Central Electromagnet Coil (sits cleanly between upper & lower prongs)
-  const coilBracket = new THREE.Mesh(new THREE.BoxGeometry(0.08, forkCenterY - 0.19, 0.12), mats.castIron);
-  coilBracket.position.set(0, 0.19 + (forkCenterY - 0.19) / 2, -0.45);
-  turntable.add(coilBracket);
+  // Central Copper Electromagnet Coil nestled squarely BETWEEN the two vertical prongs
+  const coilBracket = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.44, 0.09), mats.castIron);
+  coilBracket.position.set(-0.02, 0.24, 0);
+  forkBodyPivot.add(coilBracket);
 
   const coilGroup = new THREE.Group();
-  coilGroup.position.set(0, forkCenterY, -0.45);
+  coilGroup.position.set(0, 0.46, 0);
+  coilGroup.rotation.x = Math.PI / 2; // axis along Z so poles face both prongs!
 
   const coilBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.11, 0.24, 24),
+    new THREE.CylinderGeometry(0.115, 0.115, 0.22, 24),
     mats.copperCoil,
   );
   coilBody.castShadow = enableShadows;
   coilGroup.add(coilBody);
 
-  // Bobbin flanges (dark bakelite)
-  const flangeGeo = new THREE.CylinderGeometry(0.138, 0.138, 0.022, 24);
+  const flangeGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.022, 24);
   const topFlange = new THREE.Mesh(flangeGeo, mats.rubber);
-  topFlange.position.y = 0.115;
+  topFlange.position.y = 0.105;
   coilGroup.add(topFlange);
   const botFlange = topFlange.clone();
-  botFlange.position.y = -0.115;
+  botFlange.position.y = -0.105;
   coilGroup.add(botFlange);
 
-  // Soft iron pole piece cores extending toward prongs
   const ironCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.048, 0.30, 16),
+    new THREE.CylinderGeometry(0.048, 0.048, 0.27, 16),
     mats.castIron,
   );
   coilGroup.add(ironCore);
-  turntable.add(coilGroup);
+  forkBodyPivot.add(coilGroup);
 
-  // Interrupter Contact Screw Pillar (right side of lower prong)
-  const pillarX = 0.28;
-  const pillarZ = -0.24;
+  // Interrupter Contact Screw Pillar mounted on fork clamp side
+  const pillarArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.048, 0.06), mats.brass);
+  pillarArm.position.set(0.18, -0.12, -0.17);
+  forkBodyPivot.add(pillarArm);
+
   const interrupterPillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.04, 0.052, 0.44, 14),
+    new THREE.CylinderGeometry(0.036, 0.046, 0.68, 14),
     mats.brass,
   );
-  interrupterPillar.position.set(pillarX, 0.19 + 0.22, pillarZ);
-  turntable.add(interrupterPillar);
+  interrupterPillar.position.set(0.31, 0.22, -0.17);
+  forkBodyPivot.add(interrupterPillar);
 
-  // Horizontal threaded contact screw & knurled thumb head
   const contactScrew = new THREE.Mesh(
     new THREE.CylinderGeometry(0.017, 0.017, 0.28, 12),
     mats.brass,
   );
   contactScrew.rotation.z = Math.PI / 2;
-  contactScrew.position.set(pillarX - 0.04, THREAD_Y - 0.34, pillarZ);
-  turntable.add(contactScrew);
+  contactScrew.position.set(0.24, 0.50, -0.17);
+  forkBodyPivot.add(contactScrew);
 
   const knurledHead = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.046, 0.046, 0.042, 16),
+    new THREE.CylinderGeometry(0.048, 0.048, 0.042, 16),
     mats.brass,
   );
   knurledHead.rotation.z = Math.PI / 2;
-  knurledHead.position.set(pillarX + 0.095, THREAD_Y - 0.34, pillarZ);
-  turntable.add(knurledHead);
+  knurledHead.position.set(0.38, 0.50, -0.17);
+  forkBodyPivot.add(knurledHead);
 
-  // Interrupter spark glow sprite + soft local flicker PointLight
+  // Interrupter electric spark glow sprite + subtle PointLight
   const sparkTex = createRadialGlowTexture(
     'rgba(255, 250, 210, 1.0)',
     'rgba(120, 200, 255, 0.72)',
@@ -823,15 +872,15 @@ export function createTuningForkAssembly(
     depthWrite: false,
   });
   const sparkSprite = new THREE.Sprite(sparkMat);
-  sparkSprite.position.set(0.115, THREAD_Y - 0.34, pillarZ);
+  sparkSprite.position.set(0.135, 0.50, -0.17);
   sparkSprite.scale.set(0.14, 0.14, 1);
-  turntable.add(sparkSprite);
+  forkBodyPivot.add(sparkSprite);
 
-  const sparkLight = new THREE.PointLight(0x9bd7ff, 0.35, 0.7, 2);
+  const sparkLight = new THREE.PointLight(0x9bd7ff, 0.4, 0.85, 2);
   sparkLight.position.copy(sparkSprite.position);
-  turntable.add(sparkLight);
+  forkBodyPivot.add(sparkLight);
 
-  // Rear terminal binding posts on fork base (red + / black -)
+  // Binding terminal posts on left side of cast-iron baseplate
   const createForkTerminal = (colorHex: number, tx: number, tz: number) => {
     const tGroup = new THREE.Group();
     tGroup.position.set(tx, 0.205, tz);
@@ -853,8 +902,29 @@ export function createTuningForkAssembly(
     return anchor;
   };
 
-  const posTerminal = createForkTerminal(0xd92c2c, -0.32, -0.68);
-  const negTerminal = createForkTerminal(0x1b2026, -0.32, -0.98);
+  const posTerminal = createForkTerminal(0xd92c2c, -0.38, 0.10);
+  const negTerminal = createForkTerminal(0x1b2026, -0.38, -0.22);
+
+  // Smoothly interpolates fork between VERTICAL (0 = Transverse) and HORIZONTAL (1 = Longitudinal)
+  // while keeping the brass thread hook EXACTLY at local (0, THREAD_Y, 0)!
+  const setModeBlend = (blend: number) => {
+    const b = THREE.MathUtils.clamp(blend, 0, 1);
+    const angleZ = -b * (Math.PI / 2); // 0 -> -90 deg (prongs point along +X)
+    forkBodyPivot.rotation.set(0, 0, angleZ);
+
+    // Local hook coords: (0, 0.88, +0.17). Rotate around Z by angleZ:
+    const hx = -0.88 * Math.sin(angleZ);
+    const hy = 0.88 * Math.cos(angleZ);
+    forkBodyPivot.position.set(-hx, THREAD_Y - hy, -0.17);
+
+    // Show/retract the grounded rear longitudinal stand smoothly
+    horizStand.visible = b > 0.12;
+    horizStand.scale.y = Math.max(0.01, b);
+    verticalSocket.visible = b < 0.75;
+    verticalSocket.scale.y = Math.max(0.01, 1 - b);
+  };
+
+  setModeBlend(0);
 
   const updateVibration = (
     timeSec: number,
@@ -864,9 +934,9 @@ export function createTuningForkAssembly(
     voltage: number,
   ) => {
     if (!powerOn) {
-      upperProngPivot.rotation.x = 0;
-      lowerProngPivot.rotation.x = 0;
-      upperProngPivot.position.z = -0.8;
+      frontProngPivot.rotation.x = 0;
+      backProngPivot.rotation.x = 0;
+      frontProngPivot.position.y = 0.16;
       sparkSprite.visible = false;
       sparkLight.intensity = 0;
       return;
@@ -875,27 +945,26 @@ export function createTuningForkAssembly(
     const vScale = 0.55 + (voltage / 12) * 0.7;
     const osc = Math.sin(phase);
     if (mode === 'transverse') {
-      // Prongs vibrate clearly up & down perpendicular to the thread
-      upperProngPivot.rotation.x = osc * 0.038 * vScale;
-      lowerProngPivot.rotation.x = -osc * 0.038 * vScale;
-      upperProngPivot.position.z = -0.8;
+      // Prongs vibrate perpendicular to the thread (opening/closing along ±Z)
+      frontProngPivot.rotation.x = osc * 0.042 * vScale;
+      backProngPivot.rotation.x = -osc * 0.042 * vScale;
+      frontProngPivot.position.y = 0.16;
     } else {
       // Longitudinal mode: prongs visibly oscillate and tug axially along the thread
-      upperProngPivot.rotation.x = osc * 0.022 * vScale;
-      lowerProngPivot.rotation.x = -osc * 0.022 * vScale;
-      upperProngPivot.position.z = -0.8 + osc * 0.018 * vScale;
+      frontProngPivot.rotation.x = osc * 0.025 * vScale;
+      backProngPivot.rotation.x = -osc * 0.025 * vScale;
+      frontProngPivot.position.y = 0.16 + osc * 0.022 * vScale;
     }
 
-    // Brief realistic bluish-white electric spark flicker at the interrupter contact point
     const sparkPulse = Math.max(0, Math.sin(timeSec * 39) * Math.sin(timeSec * 17.3));
     const showSpark = sparkPulse > 0.25;
     sparkSprite.visible = showSpark;
-    const sSize = (0.09 + sparkPulse * 0.14) * vScale;
+    const sSize = (0.095 + sparkPulse * 0.14) * vScale;
     sparkSprite.scale.set(sSize, sSize, 1);
-    sparkLight.intensity = showSpark ? (0.4 + sparkPulse * 1.1) * vScale : 0;
+    sparkLight.intensity = showSpark ? (0.45 + sparkPulse * 1.15) * vScale : 0;
   };
 
-  return { group, turntable, posTerminal, negTerminal, updateVibration };
+  return { group, turntable, posTerminal, negTerminal, setModeBlend, updateVibration };
 }
 
 export interface PulleyClampHandle {
@@ -964,18 +1033,58 @@ export function createPulleyClamp(
   tBar.position.set(screwX, -TABLE_THICKNESS - 0.50, 0);
   group.add(tBar);
 
-  // Vertical machined steel upright rod rising from top boss of G-clamp
+  // Tall vertical machined steel upright rod rising to the raised pulley height
   const rodX = TABLE_RIGHT_X - 0.08;
-  const rodH = 0.72;
+  const rodH = PULLEY_CENTER_Y + 0.08;
   const rod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.042, 0.042, rodH, 16),
+    new THREE.CylinderGeometry(0.044, 0.044, rodH, 16),
     mats.chrome,
   );
   rod.position.set(rodX, 0.12 + rodH / 2, 0);
   rod.castShadow = enableShadows;
   group.add(rod);
 
-  // Brass adjustment collar & thumb screw
+  // Wall-mount bracket assembly anchoring the raised pulley rod cleanly to the lab wall below the chalkboard
+  const wallZ = -5.73;
+  const armY = 0.62; // sits cleanly below chalkboard chalk tray (y=0.88) and behind wave
+  const wallFlange = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.36, 0.06),
+    mats.castIron,
+  );
+  wallFlange.position.set(rodX, armY, wallZ + 0.03);
+  group.add(wallFlange);
+
+  // 4 brass wall-anchor bolts
+  const boltGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.03, 10);
+  boltGeo.rotateX(Math.PI / 2);
+  for (const bx of [-0.12, 0.12]) {
+    for (const by of [-0.12, 0.12]) {
+      const bolt = new THREE.Mesh(boltGeo, mats.brass);
+      bolt.position.set(rodX + bx, armY + by, wallZ + 0.065);
+      group.add(bolt);
+    }
+  }
+
+  // Horizontal steel wall-mount tie rod connecting flange to raised pulley stand collar
+  const armLen = Math.abs(wallZ) - 0.06;
+  const wallArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.024, armLen, 12),
+    mats.chrome,
+  );
+  wallArm.rotation.x = Math.PI / 2;
+  wallArm.position.set(rodX, armY, wallZ + 0.06 + armLen / 2);
+  wallArm.castShadow = enableShadows;
+  group.add(wallArm);
+
+  // Brass clamp collar uniting the wall-mount tie arm with the vertical pulley rod
+  const armCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.072, 0.072, 0.095, 16),
+    mats.brass,
+  );
+  armCollar.position.set(rodX, armY, 0);
+  group.add(armCollar);
+
+  // Upper brass adjustment collar & thumb screw holding the pulley yoke
   const collar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.075, 0.075, 0.12, 16),
     mats.brass,
@@ -1067,8 +1176,8 @@ export function createWeightHanger(
   enableShadows: boolean,
 ): WeightHangerHandle {
   const group = new THREE.Group();
-  const hangerHookY = -0.62;
-  const panBaseY = -1.24;
+  const hangerHookY = -0.34;
+  const panBaseY = -0.96;
 
   // Vertical thread segment from pulley groove right tangent down to hanger eye
   const dropLen = PULLEY_CENTER_Y - hangerHookY;

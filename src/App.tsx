@@ -66,7 +66,11 @@ export default function App() {
   }, []);
 
   const handleUpdateParams = useCallback((patch: Partial<ExperimentParams>) => {
-    setParams((prev) => ({ ...prev, ...patch }));
+    setParams((prev) => ({
+      ...prev,
+      ...patch,
+      frequencyHz: DEFAULT_PARAMS.frequencyHz,
+    }));
   }, []);
 
   const handleAutoTune = useCallback(() => {

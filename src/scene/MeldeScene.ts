@@ -59,20 +59,20 @@ interface CameraPreset {
 
 const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   full: {
-    pos: [0.85, 2.25, 11.75],
-    target: [0.75, 0.22, -0.1],
+    pos: [0.85, 2.55, 11.9],
+    target: [0.75, 0.55, -0.1],
   },
   side: {
-    pos: [2.35, 1.18, 5.4],
-    target: [2.35, 0.98, -0.12],
+    pos: [2.35, 1.52, 5.5],
+    target: [2.35, 1.32, -0.12],
   },
   fork: {
-    pos: [-0.8, 1.48, 2.75],
-    target: [0.25, 0.68, -0.55],
+    pos: [-0.95, 1.65, 3.1],
+    target: [0.22, 0.85, -0.25],
   },
   pulley: {
-    pos: [5.65, 0.25, 3.65],
-    target: [4.38, -0.35, 0.0],
+    pos: [5.65, 0.65, 3.75],
+    target: [4.38, 0.05, 0.0],
   },
 };
 
@@ -132,7 +132,7 @@ export class MeldeSceneController {
   // State & Animation
   private params: ExperimentParams;
   private physics: MeldePhysicsState;
-  private currentForkRotY = 0;
+  private currentForkModeBlend = 0; // 0 = vertical (transverse), 1 = horizontal (longitudinal)
   private currentForkPinX = 0.38;
   private lastPulleyWheelAngle = 0;
   private phase = 0;
@@ -258,11 +258,11 @@ export class MeldeSceneController {
     this.scene.add(this.battery.group);
 
     this.currentForkPinX = PULLEY_X - this.params.lengthM * WORLD_SCALE;
-    this.currentForkRotY = this.params.mode === 'longitudinal' ? -Math.PI / 2 : 0;
+    this.currentForkModeBlend = this.params.mode === 'longitudinal' ? 1 : 0;
 
     this.fork = createTuningForkAssembly(this.sharedMats, shadows);
     this.fork.group.position.set(this.currentForkPinX, 0, 0);
-    this.fork.turntable.rotation.y = this.currentForkRotY;
+    this.fork.setModeBlend(this.currentForkModeBlend);
     this.scene.add(this.fork.group);
 
     this.pulley = createPulleyClamp(this.sharedMats, shadows);
@@ -471,9 +471,9 @@ export class MeldeSceneController {
 
     if (immediate) {
       this.currentForkPinX = PULLEY_X - p.lengthM * WORLD_SCALE;
-      this.currentForkRotY = p.mode === 'longitudinal' ? -Math.PI / 2 : 0;
+      this.currentForkModeBlend = p.mode === 'longitudinal' ? 1 : 0;
       this.fork.group.position.x = this.currentForkPinX;
-      this.fork.turntable.rotation.y = this.currentForkRotY;
+      this.fork.setModeBlend(this.currentForkModeBlend);
       this.rebuildConnectingWires();
     }
 
@@ -600,7 +600,7 @@ export class MeldeSceneController {
       this.wireBlackMesh,
     );
     this.lastWireForkX = this.currentForkPinX;
-    this.lastWireForkRot = this.currentForkRotY;
+    this.lastWireForkRot = this.currentForkModeBlend;
   }
 
   private updateWaveGeometry(): void {
@@ -684,18 +684,23 @@ export class MeldeSceneController {
       this.phase += dt * visualOmega;
     }
 
-    // Smoothly damp tuning fork position (L) and 90° orientation (mode)
+    // Smoothly damp tuning fork position (L) and vertical-to-horizontal orientation (mode)
     const targetForkX = PULLEY_X - this.params.lengthM * WORLD_SCALE;
-    const targetRotY = this.params.mode === 'longitudinal' ? -Math.PI / 2 : 0;
+    const targetBlend = this.params.mode === 'longitudinal' ? 1 : 0;
     const forkMoving =
       Math.abs(this.currentForkPinX - targetForkX) > 0.002 ||
-      Math.abs(this.currentForkRotY - targetRotY) > 0.002;
+      Math.abs(this.currentForkModeBlend - targetBlend) > 0.002;
 
     if (forkMoving) {
-      this.currentForkPinX = THREE.MathUtils.damp(this.currentForkPinX, targetForkX, 10, dt);
-      this.currentForkRotY = THREE.MathUtils.damp(this.currentForkRotY, targetRotY, 8, dt);
+      if (this.isSoftwareGl) {
+        this.currentForkPinX = targetForkX;
+        this.currentForkModeBlend = targetBlend;
+      } else {
+        this.currentForkPinX = THREE.MathUtils.damp(this.currentForkPinX, targetForkX, 10, dt);
+        this.currentForkModeBlend = THREE.MathUtils.damp(this.currentForkModeBlend, targetBlend, 8, dt);
+      }
       this.fork.group.position.x = this.currentForkPinX;
-      this.fork.turntable.rotation.y = this.currentForkRotY;
+      this.fork.setModeBlend(this.currentForkModeBlend);
       if (this.draggingCaliperIdx === null) {
         this.updateNodesAndScale();
       }
@@ -704,7 +709,7 @@ export class MeldeSceneController {
     // Refresh connecting wire tubes whenever fork slides or rotates
     if (
       Math.abs(this.currentForkPinX - this.lastWireForkX) > 0.01 ||
-      Math.abs(this.currentForkRotY - this.lastWireForkRot) > 0.015
+      Math.abs(this.currentForkModeBlend - this.lastWireForkRot) > 0.015
     ) {
       this.rebuildConnectingWires();
     }

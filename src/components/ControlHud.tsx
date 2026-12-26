@@ -316,8 +316,8 @@ export function ControlHud({
               </div>
             </div>
 
-            {/* Row 2: Precision Sliders & Slotted Weight Chips */}
-            <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4">
+            {/* Row 2: Precision Sliders (Fixed Natural Fork Frequency) & Slotted Weight Chips */}
+            <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto_1.25fr] sm:items-end sm:gap-4">
               {/* Thread Vibrating Length L */}
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-[11px]">
@@ -340,26 +340,15 @@ export function ControlHud({
                 />
               </div>
 
-              {/* Tuning Fork Frequency f */}
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <label htmlFor="slider-frequency" className="text-slate-300">
-                    Fork Frequency (f)
-                  </label>
-                  <span className="font-mono-tabular font-medium text-amber-300">
-                    {params.frequencyHz} Hz
-                  </span>
-                </div>
-                <input
-                  id="slider-frequency"
-                  type="range"
-                  min={50}
-                  max={120}
-                  step={1}
-                  value={params.frequencyHz}
-                  onChange={(e) => onUpdateParams({ frequencyHz: Number(e.target.value) })}
-                  className="lab-slider"
-                />
+              {/* Fixed Natural Tuning Fork Frequency (non-variable) */}
+              <div className="flex items-center justify-between gap-2 rounded-md border border-white/10 bg-black/25 px-2.5 py-1.5 text-[11px] sm:flex-col sm:items-center sm:justify-center sm:gap-0.5 sm:px-3">
+                <span className="text-slate-400 whitespace-nowrap">Fork Freq (fixed)</span>
+                <span
+                  data-testid="fixed-fork-frequency"
+                  className="font-mono-tabular font-semibold text-slate-100 whitespace-nowrap"
+                >
+                  {params.frequencyHz} Hz
+                </span>
               </div>
 
               {/* Hanging Mass M + Slotted Weight Quick Buttons */}
